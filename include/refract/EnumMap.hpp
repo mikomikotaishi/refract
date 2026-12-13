@@ -1,5 +1,8 @@
 #pragma once
 
+#ifdef REFRACT_USE_IMPORT_STD
+import std;
+#else
 #include <array>
 #include <format>
 #include <initializer_list>
@@ -10,9 +13,10 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
+#endif
 
 #include "Details.hpp"
-#include "EnumSet.hpp" // EnumMap::keySet returns EnumSet<K>
+#include "EnumSet.hpp"
 
 /**
  * @namespace refract

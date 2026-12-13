@@ -1,11 +1,15 @@
 #pragma once
 
+#ifdef REFRACT_USE_IMPORT_STD
+import std;
+#else
 #include <array>
 #include <concepts>
 #include <cstddef>
 #include <meta>
 #include <string_view>
 #include <type_traits>
+#endif
 
 /**
  * @internal

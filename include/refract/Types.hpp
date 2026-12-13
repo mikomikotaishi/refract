@@ -1,13 +1,17 @@
 #pragma once
 
+#ifdef REFRACT_USE_IMPORT_STD
+import std;
+#else
 #include <concepts>
 #include <cstddef>
+#include <meta>
 #include <source_location>
 #include <string_view>
-#include <meta>
 #include <optional>
 #include <utility>
 #include <vector>
+#endif
 
 #include "ForwardDecl.hpp"
 #include "EnumSet.hpp"
@@ -17,6 +21,8 @@
  * @brief The refract namespace, the namespace of the library.
  */
 namespace refract {
+    using ReflectionException = std::meta::exception;
+
     /**
      * @class Operators
      * @brief A wrapper enum for {@code std::meta::operators}.
@@ -183,7 +189,7 @@ namespace refract {
      * @brief Specifiers that may appear on functions, methods, constructors, and destructors.
      *
      * Not every specifier is meaningful on every kind of entity; methods that return
-     * a std::set<FunctionSpecifier> only populate the bits applicable to that entity.
+     * an EnumSet<FunctionSpecifier> only populate the bits applicable to that entity.
      */
     enum class FunctionSpecifier: std::uint8_t {
         VIRTUAL, ///< The function is virtual.
@@ -616,7 +622,13 @@ namespace refract {
 
     inline constexpr Mirror Mirror::NONE{std::meta::info{}};
 
+    /**
+     * @interface Templated
+     * @brief Provides template-argument inspection for reflection wrappers.
+     */
     class Templated {
+    protected:
+        constexpr Templated() = default;
     public:
         template <typename Self>
         [[nodiscard]]
@@ -639,8 +651,15 @@ namespace refract {
         consteval Template templateOf(this const Self& self);
     };
 
+    /**
+     * @interface Substitutable
+     * @brief Provides substitution queries for reflected templates and concepts.
+     * @tparam Self The derived reflection wrapper whose reflection is substituted.
+     */
     template <typename Self>
     class Substitutable {
+    protected:
+        constexpr Substitutable() = default;
     public:
         template <typename... Args>
         [[nodiscard]]
@@ -657,7 +676,13 @@ namespace refract {
         }
     };
 
+    /**
+     * @interface OperatorOf
+     * @brief Provides operator queries and symbols for reflected functions.
+     */
     class OperatorOf {
+    protected:
+        constexpr OperatorOf() = default;
     public:
         template <typename Self>
         [[nodiscard]]
@@ -697,6 +722,7 @@ namespace refract {
      * @class Type
      * @brief Wraps the reflection of a type.
      * @extends Mirror
+     * @implements Templated
      *
      * Exposes the full battery of type traits (size, alignment, category
      * tests, qualifier removal/addition, relations). Subclassed by
@@ -708,20 +734,30 @@ namespace refract {
         consteval Type(std::meta::info i):
             Mirror(i) {
             if (i != Mirror::NONE.value() && !std::meta::is_type(i)) {
-                throw std::meta::exception("Provided std::meta::info is not a type", ^^Type);
+                throw ReflectionException("Provided std::meta::info is not a type", ^^Type);
             }
         }
 
         consteval Type(Mirror m):
             Mirror(m) {
             if (m != Mirror::NONE && !m.isType()) {
-                throw std::meta::exception("Provided Mirror is not a type", ^^Type);
+                throw ReflectionException("Provided Mirror is not a type", ^^Type);
             }
+        }
+
+        [[nodiscard]]
+        static consteval std::optional<Type> of(Mirror m) noexcept {
+            try {
+                return Type(m);
+            } catch (const ReflectionException& e) {
+                return std::nullopt;
+            }
+            std::unreachable();
         }
 
         template <typename T>
         [[nodiscard]]
-        static consteval Type of() {
+        static consteval Type of() noexcept {
             return Type(^^T);
         }
 
@@ -1220,7 +1256,13 @@ namespace refract {
         consteval Template templateOf() const;
     };
 
+    /**
+     * @interface Typed
+     * @brief Provides type and cv-qualifier queries for reflected entities.
+     */
     class Typed {
+    protected:
+        constexpr Typed() = default;
     public:
         template <typename Self>
         [[nodiscard]]
@@ -1235,7 +1277,13 @@ namespace refract {
         }
     };
 
+    /**
+     * @interface MemberOf
+     * @brief Provides access and declaring-class queries for class members.
+     */
     class MemberOf {
+    protected:
+        constexpr MemberOf() = default;
     public:
         template <typename Self>
         [[nodiscard]]
@@ -1268,22 +1316,36 @@ namespace refract {
         }
     };
 
+    /**
+     * @class Member
+     * @brief Wraps a reflection of a class member.
+     * @extends Mirror
+     * @implements MemberOf
+     */
     class Member: public Mirror, public MemberOf {
     public:
-        consteval Member() noexcept = default;
-
-        consteval Member(std::meta::info i) noexcept:
+        consteval Member(std::meta::info i):
             Mirror(i) {
             if (i != Mirror::NONE.value() && !std::meta::is_class_member(i)) {
-                throw std::meta::exception("Provided std::meta::info is not a class member", ^^Member);
+                throw ReflectionException("Provided std::meta::info is not a class member", ^^Member);
             }
         }
 
-        consteval Member(Mirror m) noexcept:
+        consteval Member(Mirror m):
             Mirror(m) {
             if (m != Mirror::NONE && !m.isClassMember()) {
-                throw std::meta::exception("Provided Mirror is not a class member", ^^Member);
+                throw ReflectionException("Provided Mirror is not a class member", ^^Member);
             }
+        }
+
+        [[nodiscard]]
+        static consteval std::optional<Member> of(Mirror m) noexcept {
+            try {
+                return Member(m);
+            } catch (const ReflectionException& e) {
+                return std::nullopt;
+            }
+            std::unreachable();
         }
     };
 
@@ -1291,21 +1353,32 @@ namespace refract {
      * @class Parameter
      * @brief A parameter of a function.
      * @extends Mirror
+     * @implements Typed
      */
     class Parameter: public Mirror, public Typed {
     public:
         consteval Parameter(std::meta::info i):
             Mirror(i) {
             if (i != Mirror::NONE.value() && !std::meta::is_function_parameter(i)) {
-                throw std::meta::exception("Provided std::meta::info is not a function parameter", ^^Parameter);
+                throw ReflectionException("Provided std::meta::info is not a function parameter", ^^Parameter);
             }
         }
 
         consteval Parameter(Mirror m):
             Mirror(m) {
             if (m != Mirror::NONE && !std::meta::is_function_parameter(m.value())) {
-                throw std::meta::exception("Provided Mirror is not a function parameter", ^^Parameter);
+                throw ReflectionException("Provided Mirror is not a function parameter", ^^Parameter);
             }
+        }
+
+        [[nodiscard]]
+        static consteval std::optional<Parameter> of(Mirror m) noexcept {
+            try {
+                return Parameter(m);
+            } catch (const ReflectionException& e) {
+                return std::nullopt;
+            }
+            std::unreachable();
         }
 
         [[nodiscard]]
@@ -1335,21 +1408,32 @@ namespace refract {
      * represented by Method, constructors/destructors by their
      * own wrappers.
      * @extends Mirror
+     * @implements OperatorOf
      */
     class Callback: public Mirror, public OperatorOf {
     public:
         consteval Callback(std::meta::info i):
             Mirror(i) {
             if (i != Mirror::NONE.value() && !std::meta::is_function(i)) {
-                throw std::meta::exception("Provided std::meta::info is not a function", ^^Callback);
+                throw ReflectionException("Provided std::meta::info is not a function", ^^Callback);
             }
         }
 
         consteval Callback(Mirror m):
             Mirror(m) {
             if (m != Mirror::NONE && !m.isFunction()) {
-                throw std::meta::exception("Provided Mirror is not a function", ^^Callback);
+                throw ReflectionException("Provided Mirror is not a function", ^^Callback);
             }
+        }
+
+        [[nodiscard]]
+        static consteval std::optional<Callback> of(Mirror m) noexcept {
+            try {
+                return Callback(m);
+            } catch (const ReflectionException& e) {
+                return std::nullopt;
+            }
+            std::unreachable();
         }
 
         [[nodiscard]]
@@ -1436,6 +1520,7 @@ namespace refract {
      * @class Method
      * @brief A method of a class.
      * @extends Callback
+     * @implements MemberOf
      */
     class Method: public Callback, public MemberOf {
     public:
@@ -1444,7 +1529,7 @@ namespace refract {
             if (i != Mirror::NONE.value() &&
                 (!std::meta::is_class_member(i) || std::meta::is_constructor(i) || std::meta::is_destructor(i)))
             {
-                throw std::meta::exception("Provided std::meta::info is not a (non-special) class member function", ^^Method);
+                throw ReflectionException("Provided std::meta::info is not a (non-special) class member function", ^^Method);
             }
         }
 
@@ -1455,8 +1540,18 @@ namespace refract {
                     || std::meta::is_constructor(c.value())
                     || std::meta::is_destructor(c.value())))
             {
-                throw std::meta::exception("Provided Callback is not a (non-special) class member function", ^^Method);
+                throw ReflectionException("Provided Callback is not a (non-special) class member function", ^^Method);
             }
+        }
+
+        [[nodiscard]]
+        static consteval std::optional<Method> of(Callback c) noexcept {
+            try {
+                return Method(c);
+            } catch (const ReflectionException& e) {
+                return std::nullopt;
+            }
+            std::unreachable();
         }
 
         [[nodiscard]]
@@ -1605,21 +1700,33 @@ namespace refract {
      * @class Field
      * @brief A field of a class.
      * @extends Mirror
+     * @implements MemberOf
+     * @implements Typed
      */
     class Field: public Mirror, public MemberOf, public Typed {
     public:
         consteval Field(std::meta::info i):
             Mirror(i) {
             if (i != Mirror::NONE.value() && !std::meta::is_nonstatic_data_member(i)) {
-                throw std::meta::exception("Provided std::meta::info is not a non-static data member", ^^Field);
+                throw ReflectionException("Provided std::meta::info is not a non-static data member", ^^Field);
             }
         }
 
         consteval Field(Mirror m):
             Mirror(m) {
             if (m != Mirror::NONE && !m.isNonstaticDataMember()) {
-                throw std::meta::exception("Provided Mirror is not a non-static data member", ^^Field);
+                throw ReflectionException("Provided Mirror is not a non-static data member", ^^Field);
             }
+        }
+
+        [[nodiscard]]
+        static consteval std::optional<Field> of(Mirror m) noexcept {
+            try {
+                return Field(m);
+            } catch (const ReflectionException& e) {
+                return std::nullopt;
+            }
+            std::unreachable();
         }
 
         [[nodiscard]]
@@ -1682,21 +1789,32 @@ namespace refract {
      * @class Variable
      * @brief A variable.
      * @extends Mirror
+     * @implements Typed
      */
     class Variable: public Mirror, public Typed {
     public:
         consteval Variable(std::meta::info i):
             Mirror(i) {
             if (i != Mirror::NONE.value() && !std::meta::is_variable(i)) {
-                throw std::meta::exception("Provided std::meta::info is not a variable", ^^Variable);
+                throw ReflectionException("Provided std::meta::info is not a variable", ^^Variable);
             }
         }
 
         consteval Variable(Mirror m):
             Mirror(m) {
             if (m != Mirror::NONE && !m.isVariable()) {
-                throw std::meta::exception("Provided Mirror is not a variable", ^^Variable);
+                throw ReflectionException("Provided Mirror is not a variable", ^^Variable);
             }
+        }
+
+        [[nodiscard]]
+        static consteval std::optional<Variable> of(Mirror m) noexcept {
+            try {
+                return Variable(m);
+            } catch (const ReflectionException& e) {
+                return std::nullopt;
+            }
+            std::unreachable();
         }
 
         [[nodiscard]]
@@ -1810,21 +1928,32 @@ namespace refract {
      * @class Constructor
      * @brief Represents a constructor in the reflection system.
      * @extends Callback
+     * @implements MemberOf
      */
     class Constructor: public Callback, public MemberOf {
     public:
         consteval Constructor(std::meta::info i):
             Callback(i) {
             if (i != Mirror::NONE.value() && !std::meta::is_constructor(i)) {
-                throw std::meta::exception("Provided std::meta::info is not a constructor", ^^Constructor);
+                throw ReflectionException("Provided std::meta::info is not a constructor", ^^Constructor);
             }
         }
 
         consteval Constructor(Callback c):
             Callback(c) {
             if (c != Mirror::NONE && !std::meta::is_constructor(c.value())) {
-                throw std::meta::exception("Provided Callback is not a constructor", ^^Constructor);
+                throw ReflectionException("Provided Callback is not a constructor", ^^Constructor);
             }
+        }
+
+        [[nodiscard]]
+        static consteval std::optional<Constructor> of(Callback c) noexcept {
+            try {
+                return Constructor(c);
+            } catch (const ReflectionException& e) {
+                return std::nullopt;
+            }
+            std::unreachable();
         }
 
         [[nodiscard]]
@@ -1885,21 +2014,32 @@ namespace refract {
      * @class Destructor
      * @brief Represents a destructor in the reflection system.
      * @extends Callback
+     * @implements MemberOf
      */
     class Destructor: public Callback, public MemberOf {
     public:
         consteval Destructor(std::meta::info i):
             Callback(i) {
             if (i != Mirror::NONE.value() && !std::meta::is_destructor(i)) {
-                throw std::meta::exception("Provided std::meta::info is not a destructor", ^^Destructor);
+                throw ReflectionException("Provided std::meta::info is not a destructor", ^^Destructor);
             }
         }
 
         consteval Destructor(Callback c):
             Callback(c) {
             if (c != Mirror::NONE && !std::meta::is_destructor(c.value())) {
-                throw std::meta::exception("Provided Callback is not a destructor", ^^Destructor);
+                throw ReflectionException("Provided Callback is not a destructor", ^^Destructor);
             }
+        }
+
+        [[nodiscard]]
+        static consteval std::optional<Destructor> of(Callback c) noexcept {
+            try {
+                return Destructor(c);
+            } catch (const ReflectionException& e) {
+                return std::nullopt;
+            }
+            std::unreachable();
         }
 
         [[nodiscard]]
@@ -1958,21 +2098,33 @@ namespace refract {
      * @class Base
      * @brief Represents a base class in the reflection system.
      * @extends Mirror
+     * @implements MemberOf
+     * @implements Typed
      */
     class Base: public Mirror, public MemberOf, public Typed {
     public:
         consteval Base(std::meta::info i):
             Mirror(i) {
             if (i != Mirror::NONE.value() && !std::meta::is_base(i)) {
-                throw std::meta::exception("Provided std::meta::info is not a base class", ^^Base);
+                throw ReflectionException("Provided std::meta::info is not a base class", ^^Base);
             }
         }
 
         consteval Base(Mirror m):
             Mirror(m) {
             if (m != Mirror::NONE && !m.isBase()) {
-                throw std::meta::exception("Provided Mirror is not a base class", ^^Base);
+                throw ReflectionException("Provided Mirror is not a base class", ^^Base);
             }
+        }
+
+        [[nodiscard]]
+        static consteval std::optional<Base> of(Mirror m) noexcept {
+            try {
+                return Base(m);
+            } catch (const ReflectionException& e) {
+                return std::nullopt;
+            }
+            std::unreachable();
         }
 
         [[nodiscard]]
@@ -2005,21 +2157,32 @@ namespace refract {
      * @class Enumerator
      * @brief Represents an enumerator in the reflection system.
      * @extends Mirror
+     * @implements Typed
      */
     class Enumerator: public Mirror, public Typed {
     public:
         consteval Enumerator(std::meta::info i):
             Mirror(i) {
             if (i != Mirror::NONE.value() && !std::meta::is_enumerator(i)) {
-                throw std::meta::exception("Provided std::meta::info is not an enumerator", ^^Enumerator);
+                throw ReflectionException("Provided std::meta::info is not an enumerator", ^^Enumerator);
             }
         }
 
         consteval Enumerator(Mirror m):
             Mirror(m) {
             if (m != Mirror::NONE && !m.isEnumerator()) {
-                throw std::meta::exception("Provided Mirror is not an enumerator", ^^Enumerator);
+                throw ReflectionException("Provided Mirror is not an enumerator", ^^Enumerator);
             }
+        }
+
+        [[nodiscard]]
+        static consteval std::optional<Enumerator> of(Mirror m) noexcept {
+            try {
+                return Enumerator(m);
+            } catch (const ReflectionException& e) {
+                return std::nullopt;
+            }
+            std::unreachable();
         }
 
         [[nodiscard]]
@@ -2046,15 +2209,25 @@ namespace refract {
         consteval Namespace(std::meta::info i = ^^::):
             Mirror(i) {
             if (i != Mirror::NONE.value() && !std::meta::is_namespace(i)) {
-                throw std::meta::exception("Provided std::meta::info is not a namespace", ^^Namespace);
+                throw ReflectionException("Provided std::meta::info is not a namespace", ^^Namespace);
             }
         }
 
         consteval Namespace(Mirror m):
             Mirror(m) {
             if (m != Mirror::NONE && !m.isNamespace()) {
-                throw std::meta::exception("Provided Mirror is not a namespace", ^^Namespace);
+                throw ReflectionException("Provided Mirror is not a namespace", ^^Namespace);
             }
+        }
+
+        [[nodiscard]]
+        static consteval std::optional<Namespace> of(Mirror m) noexcept {
+            try {
+                return Namespace(m);
+            } catch (const ReflectionException& e) {
+                return std::nullopt;
+            }
+            std::unreachable();
         }
 
         /**
@@ -2102,15 +2275,25 @@ namespace refract {
         consteval NamespaceAlias(std::meta::info i):
             Mirror(i) {
             if (i != Mirror::NONE.value() && !std::meta::is_namespace_alias(i)) {
-                throw std::meta::exception("Provided std::meta::info is not a namespace alias", ^^NamespaceAlias);
+                throw ReflectionException("Provided std::meta::info is not a namespace alias", ^^NamespaceAlias);
             }
         }
 
         consteval NamespaceAlias(Mirror m):
             Mirror(m) {
             if (m != Mirror::NONE && !m.isNamespaceAlias()) {
-                throw std::meta::exception("Provided Mirror is not a namespace alias", ^^NamespaceAlias);
+                throw ReflectionException("Provided Mirror is not a namespace alias", ^^NamespaceAlias);
             }
+        }
+
+        [[nodiscard]]
+        static consteval std::optional<NamespaceAlias> of(Mirror m) noexcept {
+            try {
+                return NamespaceAlias(m);
+            } catch (const ReflectionException& e) {
+                return std::nullopt;
+            }
+            std::unreachable();
         }
 
         [[nodiscard]]
@@ -2129,15 +2312,25 @@ namespace refract {
         consteval TypeAlias(std::meta::info i):
             Mirror(i) {
             if (i != Mirror::NONE.value() && !std::meta::is_type_alias(i)) {
-                throw std::meta::exception("Provided std::meta::info is not a type alias", ^^TypeAlias);
+                throw ReflectionException("Provided std::meta::info is not a type alias", ^^TypeAlias);
             }
         }
 
         consteval TypeAlias(Mirror m):
             Mirror(m) {
             if (m != Mirror::NONE && !m.isTypeAlias()) {
-                throw std::meta::exception("Provided Mirror is not a type alias", ^^TypeAlias);
+                throw ReflectionException("Provided Mirror is not a type alias", ^^TypeAlias);
             }
+        }
+
+        [[nodiscard]]
+        static consteval std::optional<TypeAlias> of(Mirror m) noexcept {
+            try {
+                return TypeAlias(m);
+            } catch (const ReflectionException& e) {
+                return std::nullopt;
+            }
+            std::unreachable();
         }
 
         [[nodiscard]]
@@ -2155,21 +2348,33 @@ namespace refract {
      * @class Concept
      * @brief Represents a concept in the reflection system.
      * @extends Mirror
+     * @implements Templated
+     * @implements Substitutable<Concept>
      */
     class Concept: public Mirror, public Templated, public Substitutable<Concept> {
     public:
         consteval Concept(std::meta::info i):
             Mirror(i) {
             if (i != Mirror::NONE.value() && !std::meta::is_concept(i)) {
-                throw std::meta::exception("Provided std::meta::info is not a concept", ^^Concept);
+                throw ReflectionException("Provided std::meta::info is not a concept", ^^Concept);
             }
         }
 
         consteval Concept(Mirror m):
             Mirror(m) {
             if (m != Mirror::NONE && !m.isConcept()) {
-                throw std::meta::exception("Provided Mirror is not a concept", ^^Concept);
+                throw ReflectionException("Provided Mirror is not a concept", ^^Concept);
             }
+        }
+
+        [[nodiscard]]
+        static consteval std::optional<Concept> of(Mirror m) noexcept {
+            try {
+                return Concept(m);
+            } catch (const ReflectionException& e) {
+                return std::nullopt;
+            }
+            std::unreachable();
         }
 
         template <typename... Args>
@@ -2201,21 +2406,32 @@ namespace refract {
      * @class Template
      * @brief Represents a template in the reflection system.
      * @extends Mirror
+     * @implements Substitutable<Template>
      */
     class Template: public Mirror, public Substitutable<Template> {
     public:
         consteval Template(std::meta::info i):
             Mirror(i) {
             if (i != Mirror::NONE.value() && !std::meta::is_template(i)) {
-                throw std::meta::exception("Provided std::meta::info is not a template", ^^Template);
+                throw ReflectionException("Provided std::meta::info is not a template", ^^Template);
             }
         }
 
         consteval Template(Mirror m):
             Mirror(m) {
             if (m != Mirror::NONE && !m.isTemplate()) {
-                throw std::meta::exception("Provided Mirror is not a template", ^^Template);
+                throw ReflectionException("Provided Mirror is not a template", ^^Template);
             }
+        }
+
+        [[nodiscard]]
+        static consteval std::optional<Template> of(Mirror m) noexcept {
+            try {
+                return Template(m);
+            } catch (const ReflectionException& e) {
+                return std::nullopt;
+            }
+            std::unreachable();
         }
 
         [[nodiscard]]
@@ -2275,21 +2491,32 @@ namespace refract {
      * @class Annotation
      * @brief Represents an annotation in the reflection system.
      * @extends Mirror
+     * @implements Typed
      */
     class Annotation: public Mirror, public Typed {
     public:
         consteval Annotation(std::meta::info i):
             Mirror(i) {
             if (i != Mirror::NONE.value() && !std::meta::is_annotation(i)) {
-                throw std::meta::exception("Provided std::meta::info is not an annotation", ^^Annotation);
+                throw ReflectionException("Provided std::meta::info is not an annotation", ^^Annotation);
             }
         }
 
         consteval Annotation(Mirror m):
             Mirror(m) {
             if (m != Mirror::NONE && !m.isAnnotation()) {
-                throw std::meta::exception("Provided Mirror is not an annotation", ^^Annotation);
+                throw ReflectionException("Provided Mirror is not an annotation", ^^Annotation);
             }
+        }
+
+        [[nodiscard]]
+        static consteval std::optional<Annotation> of(Mirror m) noexcept {
+            try {
+                return Annotation(m);
+            } catch (const ReflectionException& e) {
+                return std::nullopt;
+            }
+            std::unreachable();
         }
 
         [[nodiscard]]
@@ -2308,21 +2535,32 @@ namespace refract {
      * @class StructuredBinding
      * @brief Represents a structured binding in the reflection system.
      * @extends Mirror
+     * @implements Typed
      */
     class StructuredBinding: public Mirror, public Typed {
     public:
         consteval StructuredBinding(std::meta::info i):
             Mirror(i) {
             if (i != Mirror::NONE.value() && !std::meta::is_structured_binding(i)) {
-                throw std::meta::exception("Provided std::meta::info is not a structured binding", ^^StructuredBinding);
+                throw ReflectionException("Provided std::meta::info is not a structured binding", ^^StructuredBinding);
             }
         }
 
         consteval StructuredBinding(Mirror m):
             Mirror(m) {
             if (m != Mirror::NONE && !m.isStructuredBinding()) {
-                throw std::meta::exception("Provided Mirror is not a structured binding", ^^StructuredBinding);
+                throw ReflectionException("Provided Mirror is not a structured binding", ^^StructuredBinding);
             }
+        }
+
+        [[nodiscard]]
+        static consteval std::optional<StructuredBinding> of(Mirror m) noexcept {
+            try {
+                return StructuredBinding(m);
+            } catch (const ReflectionException& e) {
+                return std::nullopt;
+            }
+            std::unreachable();
         }
 
         [[nodiscard]]
@@ -2346,18 +2584,28 @@ namespace refract {
         consteval Class() noexcept:
             Type(^^T) {}
 
-        consteval Class(std::meta::info i) noexcept:
+        consteval Class(std::meta::info i):
             Type(i) {
             if (i != ^^T) {
-                throw std::meta::exception("Provided Type does not match Class type", i);
+                throw ReflectionException("Provided Type does not match Class type", i);
             }
         }
 
-        consteval Class(Type t) noexcept:
+        consteval Class(Type t):
             Type(t) {
             if (t.value() != ^^T) {
-                throw std::meta::exception("Provided Type does not match Class type", ^^Class);
+                throw ReflectionException("Provided Type does not match Class type", ^^Class);
             }
+        }
+
+        [[nodiscard]]
+        static consteval std::optional<Class> of(Type t) noexcept {
+            try {
+                return Class(t);
+            } catch (const ReflectionException& e) {
+                return std::nullopt;
+            }
+            std::unreachable();
         }
 
         [[nodiscard]]
@@ -2453,7 +2701,7 @@ namespace refract {
         template <typename... Args>
             requires std::constructible_from<T, Args...>
         [[nodiscard]]
-        static constexpr T construct(Args&&... args) {
+        static constexpr T construct(Args&&... args) noexcept(noexcept(T(std::forward<Args>(args)...))) {
             return T(std::forward<Args>(args)...);
         }
 
@@ -2488,18 +2736,28 @@ namespace refract {
         consteval Enum() noexcept:
             Type(^^E) {}
 
-        consteval Enum(std::meta::info i) noexcept:
+        consteval Enum(std::meta::info i):
             Type(i) {
             if (i != ^^E) {
-                throw std::meta::exception("Provided Type does not match Enum type", i);
+                throw ReflectionException("Provided Type does not match Enum type", i);
             }
         }
 
-        consteval Enum(Type t) noexcept:
+        consteval Enum(Type t):
             Type(t) {
             if (t.value() != ^^E) {
-                throw std::meta::exception("Provided Type does not match Enum type", ^^Enum);
+                throw ReflectionException("Provided Type does not match Enum type", ^^Enum);
             }
+        }
+
+        [[nodiscard]]
+        static consteval std::optional<Enum> of(Type t) noexcept {
+            try {
+                return Enum(t);
+            } catch (const ReflectionException& e) {
+                return std::nullopt;
+            }
+            std::unreachable();
         }
 
         [[nodiscard]]
@@ -2537,18 +2795,28 @@ namespace refract {
         consteval Union() noexcept:
             Type(^^U) {}
 
-        consteval Union(std::meta::info i) noexcept:
+        consteval Union(std::meta::info i):
             Type(i) {
             if (i != ^^U) {
-                throw std::meta::exception("Provided Type does not match Union type", i);
+                throw ReflectionException("Provided Type does not match Union type", i);
             }
         }
 
-        consteval Union(Type t) noexcept:
+        consteval Union(Type t):
             Type(t) {
             if (t.value() != ^^U) {
-                throw std::meta::exception("Provided Type does not match Union type", ^^Union);
+                throw ReflectionException("Provided Type does not match Union type", ^^Union);
             }
+        }
+
+        [[nodiscard]]
+        static consteval std::optional<Union> of(Type t) noexcept {
+            try {
+                return Union(t);
+            } catch (const ReflectionException& e) {
+                return std::nullopt;
+            }
+            std::unreachable();
         }
 
         [[nodiscard]]

@@ -4,6 +4,10 @@
  */
 module;
 
+#ifdef REFRACT_USE_IMPORT_STD
+#undef REFRACT_USE_IMPORT_STD
+#endif
+
 #include "refract.hpp"
 
 export module refract;
@@ -35,6 +39,7 @@ export namespace refract {
     using refract::Operators;
     using refract::Parameter;
     using refract::RefQualifier;
+    using refract::ReflectionException;
     using refract::ReflectionOf;
     using refract::StorageClass;
     using refract::Template;

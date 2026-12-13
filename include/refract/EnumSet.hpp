@@ -1,5 +1,8 @@
 #pragma once
 
+#ifdef REFRACT_USE_IMPORT_STD
+import std;
+#else
 #include <array>
 #include <bitset>
 #include <concepts>
@@ -8,6 +11,7 @@
 #include <iterator>
 #include <meta>
 #include <type_traits>
+#endif
 
 #include "Details.hpp"
 
@@ -235,7 +239,7 @@ namespace refract {
         private:
             friend class EnumSet;
             const std::bitset<CAPACITY>* _bits;
-            size_t _idx = 0;
+            std::size_t _idx = 0;
 
             constexpr Iterator(const std::bitset<CAPACITY>* b, std::size_t i) noexcept:
                 _bits{b}, _idx{i} {
